@@ -90,7 +90,7 @@ echo -e "\n${WHITE}${BOLD}Example: ./ec2-install.sh -l develocity.license -hn de
 echo -e "\nThe script sets up a lightweight Kubernetes (K3s) environment in which Develocity is deployed using Helm."
 echo -e "The license (-l, --license) and hostname (-hn, --hostname) flags are always required."
 
-echo -e "\nThe script is tested with Ubuntu 26.04 x86_64 (AMI)."
+echo -e "\nThe script is tested with Ubuntu 24.04 x86_64 (AMI)."
 
 echo -e "If you have questions please contact the Develocity support team."
 
@@ -247,15 +247,21 @@ waitForTraefikCrds(){
   local retries=0
   local max_retries=60   # 60 x 5 seconds = 5 minutes
   local sleep_interval=5 # seconds
-  until kubectl get crd middlewares.traefik.io >/dev/null 2>&1; do
+  # Poll the Established conditions directly: `kubectl wait` fails at once, instead of
+  # waiting, while a just-created CRD has no status conditions yet.
+  # Done when the Middleware CRD exists and every CRD in the cluster is established.
+  # K3s applies the Traefik CRDs together, so the Middleware CRD is the gate for their existence.
+  local statuses
+  until statuses="$(kubectl get crd \
+      -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Established")].status}{"\n"}{end}' 2>/dev/null)" \
+      && grep -q '^middlewares\.traefik\.io=True$' <<<"$statuses" \
+      && ! grep -qv '=True$' <<<"$statuses"; do
     retries=$((retries + 1))
     if (( retries >= max_retries )); then
       exitError "K3s did not install the Traefik CRDs within 5 minutes"
     fi
     sleep "$sleep_interval"
   done
-  kubectl wait --for=condition=established --timeout=60s crd/middlewares.traefik.io >/dev/null \
-    || exitError "The Traefik CRDs were not established"
 }
 
 # Install Helm
