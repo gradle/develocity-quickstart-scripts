@@ -247,10 +247,15 @@ waitForTraefikCrds(){
   local retries=0
   local max_retries=60   # 60 x 5 seconds = 5 minutes
   local sleep_interval=5 # seconds
-  # Poll the Established condition itself: `kubectl wait` fails at once, instead of
+  # Poll the Established conditions directly: `kubectl wait` fails at once, instead of
   # waiting, while a just-created CRD has no status conditions yet.
-  until [[ "$(kubectl get crd middlewares.traefik.io \
-      -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" == "True" ]]; do
+  # Done when the Middleware CRD exists and every CRD in the cluster is established.
+  # K3s applies the Traefik CRDs together, so the Middleware CRD is the gate for their existence.
+  local statuses
+  until statuses="$(kubectl get crd \
+      -o jsonpath='{range .items[*]}{.metadata.name}={.status.conditions[?(@.type=="Established")].status}{"\n"}{end}' 2>/dev/null)" \
+      && grep -q '^middlewares\.traefik\.io=True$' <<<"$statuses" \
+      && ! grep -qv '=True$' <<<"$statuses"; do
     retries=$((retries + 1))
     if (( retries >= max_retries )); then
       exitError "K3s did not install the Traefik CRDs within 5 minutes"
