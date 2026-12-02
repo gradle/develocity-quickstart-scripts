@@ -247,15 +247,16 @@ waitForTraefikCrds(){
   local retries=0
   local max_retries=60   # 60 x 5 seconds = 5 minutes
   local sleep_interval=5 # seconds
-  until kubectl get crd middlewares.traefik.io >/dev/null 2>&1; do
+  # Poll the Established condition itself: `kubectl wait` fails at once, instead of
+  # waiting, while a just-created CRD has no status conditions yet.
+  until [[ "$(kubectl get crd middlewares.traefik.io \
+      -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' 2>/dev/null)" == "True" ]]; do
     retries=$((retries + 1))
     if (( retries >= max_retries )); then
       exitError "K3s did not install the Traefik CRDs within 5 minutes"
     fi
     sleep "$sleep_interval"
   done
-  kubectl wait --for=condition=established --timeout=60s crd/middlewares.traefik.io >/dev/null \
-    || exitError "The Traefik CRDs were not established"
 }
 
 # Install Helm
