@@ -439,7 +439,7 @@ plugins {
 develocity {
     // The hostname of the Develocity instance
     server.set(\"http://${hostname}\")
-    // Disable SSL
+    // Accept the self-signed certificate
     allowUntrustedServer.set(true)
 }
 rootProject.name = \"gradle-build-scan-quickstart\"$EOL
